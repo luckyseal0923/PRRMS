@@ -1148,7 +1148,7 @@ async function exportCostCenterExcel() {
       activeProds.forEach((p, idx) => {
         const colLetter = getColLetter(6 + idx);
         const item = (o.items || []).find(it => it.item_id === p.item_id);
-        const qtyVal = item && item.qty > 0 ? Number(item.qty) : '';
+        const qtyVal = item && item.qty > 0 ? Number(item.qty) : null;
         const qtyCell = worksheet.getCell(`${colLetter}${currentRow}`);
         qtyCell.value = qtyVal;
         qtyCell.alignment = { horizontal: 'center', vertical: 'middle' };
