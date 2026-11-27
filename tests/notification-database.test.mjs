@@ -65,7 +65,9 @@ describe('PRRMS Supabase 通知切換', () => {
   it('試寄只使用合成通知，三種均獲接受才開放新版', async () => {
     const [acl] = await rows("select has_function_privilege('anon','public.prrms_begin_admin_session(text,text)','EXECUTE') as ready");
     assert.equal(acl.ready, false);
-    await assert.rejects(sql('supabase/operations/activate.sql'), /需先驗證三種 Gmail 測試通知/);
+    await assert.rejects(sql('supabase/operations/enable.sql'), /需先驗證三種 Gmail 測試通知/);
+    await db.exec('rollback');
+    await assert.rejects(sql('supabase/operations/activate.sql'), /需先啟用新版介面/);
     await db.exec('rollback');
     await sql('supabase/operations/gmail-canary.sql');
     const sent = [];
@@ -75,6 +77,13 @@ describe('PRRMS Supabase 通知切換', () => {
     });
     assert.equal(result.sent, 3);
     assert.deepEqual(sent.map(mail => mail.to), Array(3).fill(['tester@example.com']));
+    await sql('supabase/operations/enable.sql');
+    const [duringDeploy] = await rows(`
+      select has_table_privilege('anon','public.applications','SELECT') as old_access,
+        has_function_privilege('anon','public.prrms_list_application_status()','EXECUTE') as new_access,
+        (select send_application_events from prrms_private.notification_settings where singleton) as new_mail
+    `);
+    assert.deepEqual(duringDeploy, { old_access: true, new_access: true, new_mail: true });
     await sql('supabase/operations/activate.sql');
     const [effective] = await rows(`
       select has_table_privilege('anon','public.applications','SELECT') as old_access,

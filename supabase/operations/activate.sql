@@ -1,11 +1,11 @@
--- 正式切換。先確認新版網站已部署且 Gmail 的三種測試信均收得到。
+-- 新版網站通過正式站檢查後，關閉舊版使用的未受保護介面。
 -- 僅調整本系統既有資料表／函數的存取權限，不重建正式資料表。
 begin;
 do $$
 begin
-  if (select count(distinct kind) from prrms_private.notification_queue
-      where canary and state = 'sent' and finished_at >= now() - interval '24 hours') <> 3 then
-    raise exception '需先驗證三種 Gmail 測試通知';
+  if not exists (select 1 from prrms_private.notification_settings where singleton and send_application_events)
+     or not has_function_privilege('anon', 'public.prrms_list_application_status()', 'EXECUTE') then
+    raise exception '需先啟用新版介面並確認正式站可用';
   end if;
 end $$;
 
@@ -29,17 +29,5 @@ for update to anon, authenticated using (bucket_id <> 'product-images') with che
 create policy "PRRMS image delete requires server" on storage.objects as restrictive
 for delete to anon, authenticated using (bucket_id <> 'product-images');
 
-grant execute on function
-  public.prrms_begin_admin_session(text, text), public.prrms_check_admin_session(text), public.prrms_end_admin_session(text),
-  public.prrms_submit_application(text, text, text, text, text, text, text, text, text[], integer[], numeric[]),
-  public.prrms_admin_update_order(text, text, text, text, uuid), public.prrms_list_application_status(),
-  public.prrms_admin_list_orders(text), public.prrms_admin_update_inventory(text, text, integer),
-  public.prrms_admin_set_product_active(text, text, boolean),
-  public.prrms_admin_save_product(text, text, text, numeric, integer, text), public.prrms_admin_list_accounts(text),
-  public.prrms_admin_set_account_active(text, text, boolean), public.prrms_admin_delete_account(text, text),
-  public.prrms_admin_list_inventory_logs(text)
-to anon, authenticated;
-
-update prrms_private.notification_settings set send_application_events = true where singleton;
 notify pgrst, 'reload schema';
 commit;
