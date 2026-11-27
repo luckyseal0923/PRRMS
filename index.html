@@ -566,6 +566,79 @@ button[type="submit"]:active {
     font-size: 13.5px;
   }
 }
+
+.site-move-dialog {
+  box-sizing: border-box;
+  width: min(32rem, calc(100% - 2rem));
+  padding: clamp(1.25rem, 5vw, 2rem);
+  border: 1px solid #e2e8f0;
+  border-radius: 1.25rem;
+  background: #fff;
+  color: var(--text-main);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.25);
+}
+
+.site-move-dialog:not([open]) {
+  display: none;
+}
+
+.site-move-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.5);
+}
+
+.site-move-dialog h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 1.3rem;
+}
+
+.site-move-dialog p {
+  margin: 0.875rem 0;
+  line-height: 1.65;
+}
+
+.site-move-addresses {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.5rem 0.875rem;
+  margin: 1rem 0;
+  padding: 0.875rem 1rem;
+  border-radius: 0.75rem;
+  background: #f1f5f9;
+}
+
+.site-move-addresses dt {
+  font-weight: 700;
+}
+
+.site-move-addresses dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.site-move-addresses a {
+  color: var(--primary-hover);
+  text-underline-offset: 0.15em;
+}
+
+.site-move-dismiss {
+  display: block;
+  min-height: 44px;
+  margin: 1rem 0 0 auto;
+  padding: 0.625rem 1.125rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: var(--primary-hover);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.site-move-dialog :focus-visible {
+  outline: 2px solid var(--primary-hover);
+  outline-offset: 3px;
+}
 </style>
 </head>
 
@@ -896,6 +969,43 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 });
+</script>
+
+<dialog class="site-move-dialog" id="siteMoveDialog" aria-labelledby="siteMoveTitle" aria-describedby="siteMoveDate">
+  <h2 id="siteMoveTitle">公關品系統網址異動公告</h2>
+  <p id="siteMoveDate">原主機預計於 <strong><time datetime="2026-12-31">2026 年 12 月 31 日</time></strong> 停止服務，新網址已啟用。</p>
+  <dl class="site-move-addresses">
+    <dt>舊網址</dt><dd>https://prrms.zeabur.app/</dd>
+    <dt>新網址</dt><dd><a href="https://prrms.wfhai.org/">https://prrms.wfhai.org/</a></dd>
+  </dl>
+  <p>日後辦理公關品申請或查詢進度，請使用新網址並更新書籤，敬請轉知相關同仁。</p>
+  <button type="button" class="site-move-dismiss" id="siteMoveDismiss" autofocus>我知道了</button>
+</dialog>
+
+<script>
+(() => {
+  if (window.location.hostname !== 'prrms.zeabur.app') return;
+
+  const dialog = document.getElementById('siteMoveDialog');
+  if (typeof dialog.showModal !== 'function') return;
+
+  const dismissalKey = 'prrms-site-move-2026-12';
+  try {
+    if (sessionStorage.getItem(dismissalKey)) return;
+  } catch {
+    // 瀏覽器停用工作階段儲存時，仍可顯示及關閉公告。
+  }
+
+  document.getElementById('siteMoveDismiss').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => {
+    try {
+      sessionStorage.setItem(dismissalKey, '1');
+    } catch {
+      // 公告已關閉，無法儲存時可在下次造訪再顯示。
+    }
+  }, { once: true });
+  dialog.showModal();
+})();
 </script>
 
 </body>
