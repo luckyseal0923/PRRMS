@@ -80,7 +80,7 @@ async function authorize() {
     if (!tokenResponse.ok) throw new Error('Google 未核發寄信授權');
     const token = await tokenResponse.json().catch(() => null);
     if (!token?.scope?.split(/\s+/).includes(sendScope)) {
-      throw new Error('缺少 Gmail 寄信權限。請在 Google 授權頁勾選代表您傳送電子郵件的權限，再繼續。');
+      throw new Error('缺少 Gmail 寄信權限。請在 Google 授權頁允許「以您的名義傳送電子郵件」後再繼續。');
     }
     if (!token.refresh_token) {
       throw new Error('Google 未提供離線授權，無法設定自動寄信。');
