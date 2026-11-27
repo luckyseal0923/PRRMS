@@ -23,7 +23,15 @@ async function authorize() {
   let redirect;
   let complete;
   let fail;
+  let browserResponse;
   const callback = new Promise((resolve, reject) => { complete = resolve; fail = reject; });
+  const showResult = (status, message) => {
+    browserResponse?.writeHead(status, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+    }).end(message);
+  };
   const listener = createServer((req, res) => {
     let url;
     try {
@@ -36,9 +44,12 @@ async function authorize() {
       res.writeHead(404).end();
       return;
     }
+    if (browserResponse) {
+      res.writeHead(409).end();
+      return;
+    }
+    browserResponse = res;
     const code = url.searchParams.get('code');
-    res.writeHead(code ? 200 : 400, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(code ? '已收到 Google 的授權回應，請回到原工作視窗。' : 'Google 授權未完成。');
     if (code) complete(code);
     else fail(new Error('Google 授權未完成'));
   });
@@ -50,11 +61,11 @@ async function authorize() {
   const authorizeUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   authorizeUrl.search = new URLSearchParams({
     client_id: client.client_id, redirect_uri: redirect, response_type: 'code',
-    scope: 'openid email ' + sendScope, access_type: 'offline', prompt: 'consent',
+    scope: 'openid email ' + sendScope, access_type: 'offline', prompt: 'consent', login_hint: expectedSender,
     state, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
   }).toString();
   console.log('在瀏覽器開啟此 Google 授權網址並選用原本的寄件帳號：\n' + authorizeUrl);
-  const deadline = setTimeout(() => fail(new Error('等待 Google 授權逾時')), 180000);
+  const deadline = setTimeout(() => fail(new Error('等待 Google 授權逾時')), 30 * 60 * 1000);
 
   try {
     const code = await callback;
@@ -68,8 +79,11 @@ async function authorize() {
     });
     if (!tokenResponse.ok) throw new Error('Google 未核發寄信授權');
     const token = await tokenResponse.json().catch(() => null);
-    if (!token?.refresh_token || !token.scope?.split(' ').includes(sendScope)) {
-      throw new Error('缺少 Gmail 寄信權限或離線授權');
+    if (!token?.scope?.split(/\s+/).includes(sendScope)) {
+      throw new Error('缺少 Gmail 寄信權限。請在 Google 授權頁勾選代表您傳送電子郵件的權限，再繼續。');
+    }
+    if (!token.refresh_token) {
+      throw new Error('Google 未提供離線授權，無法設定自動寄信。');
     }
     const identityResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: 'Bearer ' + token.access_token }, signal: AbortSignal.timeout(15000),
@@ -90,7 +104,11 @@ async function authorize() {
     await writeFile(path, Object.entries(secrets).map(([key, value]) => key + '=' + JSON.stringify(value)).join('\n') + '\n', {
       mode: 0o600, flag: 'wx',
     });
+    showResult(200, '已確認 Gmail 寄信與離線授權，可以交還瀏覽器控制。');
     console.log('已確認寄件帳號。請匯入 Supabase Secrets 後清除本機暫存檔：\n' + path);
+  } catch (error) {
+    showResult(400, error instanceof Error ? error.message : '無法完成 Google 授權');
+    throw error;
   } finally {
     clearTimeout(deadline);
     listener.close();
