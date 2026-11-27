@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<script src="prrms-html.js"></script>
 <!-- 引入 Supabase JS SDK -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   
@@ -600,11 +601,7 @@ async function loadData(){
   document.getElementById('archiveBody').innerHTML = '';
 
   try {
-    // 直接從 Supabase 讀取 applications 加上對應的 application_items (明細)
-    const { data, error } = await supabaseClient
-      .from('applications')
-      .select('*, application_items(*)')
-      .order('created_at', { ascending: false });
+    const { data, error } = await supabaseClient.rpc('prrms_list_application_status');
 
     if (error) throw error;
 
@@ -635,8 +632,8 @@ function renderActive(list){
     const statusUpper = String(o.status || '').toUpperCase();
     box.innerHTML += `
     <div class="card">
-      <div class="title">${o.applicant_name}（${o.staff_id}）｜${o.department}</div>
-      <div class="sub">訂單編號：${o.task_id}</div>
+      <div class="title">${escapeHtml(o.applicant_name)}（${escapeHtml(o.staff_id)}）｜${escapeHtml(o.department)}</div>
+      <div class="sub">訂單編號：${escapeHtml(o.task_id)}</div>
       <div class="sub">申請日期：${fmtDateTime(o.created_at)}</div>
       <div class="money">總金額：NT$ ${Number(o.total_amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
 
@@ -660,8 +657,8 @@ function renderActive(list){
 
       <button class="toggle-btn" onclick="toggleDetails(this)">查看案件明細</button>
       <div class="details">
-        ${(o.application_items || []).map(i => `• ${i.item_name} × ${i.quantity}`).join('<br>')}
-        ${(statusUpper === 'EXCEPTION' && o.review_comment) ? `<br><strong style="color:var(--danger-color); display:block; margin-top: 10px;">⚠️ 異常說明：${o.review_comment}</strong>` : ''}
+        ${(o.application_items || []).map(i => `• ${escapeHtml(i.item_name)} × ${escapeHtml(i.quantity)}`).join('<br>')}
+        ${(statusUpper === 'EXCEPTION' && o.review_comment) ? `<br><strong style="color:var(--danger-color); display:block; margin-top: 10px;">⚠️ 異常說明：${escapeHtml(o.review_comment)}</strong>` : ''}
       </div>
     </div>`;
   });
@@ -683,10 +680,10 @@ function renderArchive(list){
   list.forEach(o => {
     body.innerHTML += `
     <tr>
-      <td style="font-weight: 800; color: #0f172a;">${o.task_id}</td>
-      <td>${o.applicant_name}（${o.staff_id}）</td>
-      <td>${o.department}</td>
-      <td>${(o.application_items || []).map(i => `${i.item_name} × ${i.quantity}`).join('<br>')}</td>
+      <td style="font-weight: 800; color: #0f172a;">${escapeHtml(o.task_id)}</td>
+      <td>${escapeHtml(o.applicant_name)}（${escapeHtml(o.staff_id)}）</td>
+      <td>${escapeHtml(o.department)}</td>
+      <td>${(o.application_items || []).map(i => `${escapeHtml(i.item_name)} × ${escapeHtml(i.quantity)}`).join('<br>')}</td>
       <td style="font-weight: 800; color: var(--primary-color);">NT$ ${Number(o.total_amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
       <td>${fmtDateTime(o.updated_at || o.created_at)}</td>
     </tr>`;

@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<script src="prrms-html.js"></script>
 <!-- 引入 Supabase JS SDK -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
@@ -651,7 +652,6 @@ button[type="submit"]:active {
 // =========================================================================
 const DEFAULT_SUPABASE_URL = 'https://awqrpzgkndysizvwqfmy.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_6Km_NaLMwawXQD9lMH7aMw_AsQmjGU0';
-const DEFAULT_N8N_WEBHOOK = 'https://n8nwfh.zeabur.app/webhook/case_bluid';
 
 let supabaseUrl = localStorage.getItem('supabaseUrl') || DEFAULT_SUPABASE_URL;
 let supabaseKey = localStorage.getItem('supabaseKey') || DEFAULT_SUPABASE_ANON_KEY;
@@ -742,10 +742,10 @@ function renderCards() {
         card.innerHTML = `
             ${isLow ? '<span class="badge low-stock">低庫存</span>' : ''}
             <div class="card-image-wrapper">
-                ${i.image ? `<img src="${i.image}" class="card-image" alt="${i.item_name}">` : '<div class="no-image">無圖片</div>'}
+                ${i.image ? `<img src="${escapeHtml(i.image)}" class="card-image" alt="${escapeHtml(i.item_name)}">` : '<div class="no-image">無圖片</div>'}
             </div>
             <div class="card-info">
-                <h3 class="card-title">${i.item_name}</h3>
+                <h3 class="card-title">${escapeHtml(i.item_name)}</h3>
                 <div class="card-price-row">
                     <span class="price-label">單價</span>
                     <span class="price-value">NT$ ${Number(i.price).toFixed(2)}</span>
@@ -754,13 +754,13 @@ function renderCards() {
                     <span>庫存量：${i.inventory}</span>
                 </div>
                 <div class="qty-selector">
-                    <button type="button" class="qty-btn minus" onclick="adjustQty('${i.item_id}', -1)">−</button>
+                    <button type="button" class="qty-btn minus" onclick="adjustQty(${htmlStringArg(i.item_id)}, -1)">−</button>
                     <input type="number" min="0" max="${i.inventory}" 
-                           data-id="${i.item_id}" 
+                           data-id="${escapeHtml(i.item_id)}"
                            value="0"
                            class="qty-input"
-                           oninput="onQtyChange('${i.item_id}', this)">
-                    <button type="button" class="qty-btn plus" onclick="adjustQty('${i.item_id}', 1)">+</button>
+                           oninput="onQtyChange(${htmlStringArg(i.item_id)}, this)">
+                    <button type="button" class="qty-btn plus" onclick="adjustQty(${htmlStringArg(i.item_id)}, 1)">+</button>
                 </div>
             </div>
         `;
@@ -770,7 +770,7 @@ function renderCards() {
 
 // 數量按鈕調整
 window.adjustQty = (itemId, change) => {
-    const input = document.querySelector(`.qty-input[data-id="${itemId}"]`);
+    const input = Array.from(document.querySelectorAll('.qty-input')).find(field => field.dataset.id === itemId);
     if (!input) return;
     const max = parseInt(input.max) || 0;
     let val = parseInt(input.value) || 0;
@@ -839,10 +839,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 收集要申請的品項與資訊
         const itemIds = [];
-        const itemNames = [];
         const prices = [];
         const quantities = [];
-        let totalAmount = 0;
 
         grid.querySelectorAll('.qty-input').forEach(inp => {
             const q = parseInt(inp.value) || 0;
@@ -850,10 +848,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 const it = items.find(item => item.item_id == inp.dataset.id);
                 if (it) {
                     itemIds.push(it.item_id);
-                    itemNames.push(it.item_name);
                     prices.push(it.price);
                     quantities.push(q);
-                    totalAmount += it.price * q;
                 }
             }
         });
@@ -868,50 +864,22 @@ document.addEventListener('DOMContentLoaded', () => {
         submitBtn.textContent = '申請提交中...';
 
         try {
-            // 呼叫原子性 RPC 提交函數（新增申請、寫入明細、更新庫存一次完成）
-            const { error } = await supabaseClient.rpc('create_promo_application', {
+            // 申請、明細、庫存與通知會在同一筆資料庫交易完成。
+            const { error } = await supabaseClient.rpc('prrms_submit_application', {
                 p_task_id: task_id,
-                p_applicant_name: applyForm.applicant_name.value,
-                p_staff_id: applyForm.staff_id.value,
-                p_phone: applyForm.phone.value,
-                p_email: applyForm.applicant_email.value,
-                p_department: applyForm.department.value,
-                p_cost_center: applyForm.costCenter.value,
-                p_reason: applyForm.reason.value,
-                p_total_amount: totalAmount,
+                p_applicant_name: applyForm.elements.applicant_name.value,
+                p_staff_id: applyForm.elements.staff_id.value,
+                p_phone: applyForm.elements.phone.value,
+                p_email: applyForm.elements.applicant_email.value,
+                p_department: applyForm.elements.department.value,
+                p_cost_center: applyForm.elements.costCenter.value,
+                p_reason: applyForm.elements.reason.value,
                 p_item_ids: itemIds,
-                p_item_names: itemNames,
-                p_prices: prices,
-                p_quantities: quantities
+                p_quantities: quantities,
+                p_seen_prices: prices
             });
 
             if (error) throw error;
-
-            // 觸發 n8n Webhook 通知管理者
-            const orderedItems = itemIds.map((id, idx) => ({
-                item_id: id,
-                item_name: itemNames[idx],
-                price: prices[idx],
-                quantity: quantities[idx],
-                subtotal: prices[idx] * quantities[idx]
-            }));
-
-            fetch(DEFAULT_N8N_WEBHOOK, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    task_id: task_id,
-                    applicant_name: applyForm.applicant_name.value,
-                    staff_id: applyForm.staff_id.value,
-                    phone: applyForm.phone.value,
-                    email: applyForm.applicant_email.value,
-                    department: applyForm.department.value,
-                    cost_center: applyForm.costCenter.value,
-                    reason: applyForm.reason.value,
-                    total_amount: totalAmount,
-                    items: orderedItems
-                })
-            }).catch(err => console.error('n8n Webhook 呼叫失敗:', err));
 
             alert('🎉 申請成功！單號為：' + task_id);
             applyForm.reset();

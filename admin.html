@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<script src="prrms-html.js"></script>
 <!-- 引入 Supabase JS SDK & ExcelJS (Excel 匯出) -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
@@ -347,14 +348,12 @@ input:focus, select:focus {
 <!-- Supabase 連線設定小幫手 (僅在未填憑證時顯示) -->
 <div id="setupAssistant" class="setup-overlay" style="display:none;">
   <div class="setup-card">
-    <h2>🔑 串接您的 Supabase 與 n8n</h2>
-    <p>後台管理系統需要設定 Supabase 與信件發送 Webhook 憑證：</p>
+    <h2>🔑 串接您的 Supabase 專案</h2>
+    <p>後台管理系統需要設定 Supabase 連線資料：</p>
     <label style="font-size: 13px; font-weight: 700; display:block; margin-bottom: 6px;">Supabase Project URL</label>
     <input type="text" id="setupUrl" class="setup-input" placeholder="https://xxxx.supabase.co" />
     <label style="font-size: 13px; font-weight: 700; display:block; margin-bottom: 6px;">Supabase Anon Key</label>
     <input type="text" id="setupKey" class="setup-input" placeholder="Supabase Anon Key" />
-    <label style="font-size: 13px; font-weight: 700; display:block; margin-bottom: 6px;">n8n 信件通知 Webhook URL (選填)</label>
-    <input type="text" id="setupMailWebhook" class="setup-input" placeholder="https://xxxx.zeabur.app/webhook/update-order" />
     <button type="button" class="setup-btn" onclick="saveCredentials()">儲存設定</button>
   </div>
 </div>
@@ -559,17 +558,13 @@ input:focus, select:focus {
 
 <script>
 // =========================================================================
-// 1. Supabase & Webhook 憑證初始化
+// 1. Supabase 連線設定
 // =========================================================================
 const DEFAULT_SUPABASE_URL = 'https://awqrpzgkndysizvwqfmy.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_6Km_NaLMwawXQD9lMH7aMw_AsQmjGU0';
-const DEFAULT_MAIL_WEBHOOK = 'https://chihwei-n8n.zeabur.app/webhook/update-order';
-const DEFAULT_ERROR_WEBHOOK = 'https://n8nwfh.zeabur.app/webhook/order_error';
-const DEFAULT_FINISH_WEBHOOK = 'https://n8nwfh.zeabur.app/webhook/order_finish';
 
 let supabaseUrl = localStorage.getItem('supabaseUrl') || DEFAULT_SUPABASE_URL;
 let supabaseKey = localStorage.getItem('supabaseKey') || DEFAULT_SUPABASE_ANON_KEY;
-let mailWebhookUrl = localStorage.getItem('n8nEmailWebhook') || DEFAULT_MAIL_WEBHOOK;
 
 // 檢查是否需要顯示設定小幫手
 if (supabaseUrl === 'YOUR_SUPABASE_URL' || supabaseKey === 'YOUR_SUPABASE_ANON_KEY' || !supabaseUrl || !supabaseKey) {
@@ -579,14 +574,12 @@ if (supabaseUrl === 'YOUR_SUPABASE_URL' || supabaseKey === 'YOUR_SUPABASE_ANON_K
 function saveCredentials() {
     const url = document.getElementById('setupUrl').value.trim();
     const key = document.getElementById('setupKey').value.trim();
-    const mail = document.getElementById('setupMailWebhook').value.trim();
     if (!url || !key) {
         alert('請填寫 Supabase 欄位');
         return;
     }
     localStorage.setItem('supabaseUrl', url);
     localStorage.setItem('supabaseKey', key);
-    localStorage.setItem('n8nEmailWebhook', mail || DEFAULT_MAIL_WEBHOOK);
     window.location.reload();
 }
 
@@ -629,8 +622,8 @@ const STATUS_CLASS = {
   'closed': 'status-end'
 };
 
-function getStatusText(s) { return STATUS_MAP[s] || s || '未知'; }
-function getStatusClass(s) { return STATUS_CLASS[s] || 'status-preparing'; }
+function getStatusText(s) { return Object.hasOwn(STATUS_MAP, s) ? STATUS_MAP[s] : s || '未知'; }
+function getStatusClass(s) { return Object.hasOwn(STATUS_CLASS, s) ? STATUS_CLASS[s] : 'status-preparing'; }
 
 function formatDate(d) {
   if (!d) return '-';
@@ -665,10 +658,7 @@ function switchTab(tab) {
 async function loadOrders() {
   if (!supabaseClient) return;
   try {
-    const { data, error } = await supabaseClient
-      .from('applications')
-      .select('*, application_items(*)')
-      .order('created_at', { ascending: false });
+    const { data, error } = await adminRpc('prrms_admin_list_orders');
 
     if (error) throw error;
 
@@ -767,13 +757,13 @@ function renderOrders() {
   }
   tb.innerHTML = FILTERED_ORDERS.map(o =>
     `<tr>
-      <td><div style="font-weight:bold">${formatDate(o.date)}</div><div style="font-size:11px; color:#999">${o.task_id || '-'}</div></td>
-      <td>${o.user || '-'}</td>
-      <td>${o.department || '-'}</td>
-      <td><span class="status-pill ${getStatusClass(o.status)}">${getStatusText(o.status)}</span></td>
+      <td><div style="font-weight:bold">${escapeHtml(formatDate(o.date))}</div><div style="font-size:11px; color:#999">${escapeHtml(o.task_id || '-')}</div></td>
+      <td>${escapeHtml(o.user || '-')}</td>
+      <td>${escapeHtml(o.department || '-')}</td>
+      <td><span class="status-pill ${getStatusClass(o.status)}">${escapeHtml(getStatusText(o.status))}</span></td>
       <td>
-        <button class="btn btn-outline" onclick="showOrderDetail('${o.task_id}')">📋 查詢</button>
-        <button class="btn btn-primary" onclick="showEditStatus('${o.task_id}')">✏️ 狀態</button>
+        <button class="btn btn-outline" onclick="showOrderDetail(${htmlStringArg(o.task_id)})">📋 查詢</button>
+        <button class="btn btn-primary" onclick="showEditStatus(${htmlStringArg(o.task_id)})">✏️ 狀態</button>
       </td>
     </tr>`
   ).join('');
@@ -788,25 +778,25 @@ function showOrderDetail(taskId) {
 
   document.getElementById('orderDetail').innerHTML = `
     <div class="panel" style="background:#F8FAFC">
-      <div class="info-row"><b>單號</b><span>${o.task_id || '-'}</span></div>
-      <div class="info-row"><b>申請日期</b><span>${formatDate(o.date)}</span></div>
-      <div class="info-row"><b>申請人姓名</b><span>${o.user || '-'}</span></div>
-      <div class="info-row"><b>院內員編</b><span>${o.staff_id || '-'}</span></div>
-      <div class="info-row"><b>申請者電話</b><span>${o.phone || '-'}</span></div>
-      <div class="info-row"><b>電子信箱</b><span>${o.email || '-'}</span></div>
-      <div class="info-row"><b>申請單位</b><span>${o.department || '-'}</span></div>
-      <div class="info-row"><b>成本中心</b><span>${o.cost_center || '-'}</span></div>
-      <div class="info-row"><b>領取事由</b><span>${o.reason || '-'}</span></div>
+      <div class="info-row"><b>單號</b><span>${escapeHtml(o.task_id || '-')}</span></div>
+      <div class="info-row"><b>申請日期</b><span>${escapeHtml(formatDate(o.date))}</span></div>
+      <div class="info-row"><b>申請人姓名</b><span>${escapeHtml(o.user || '-')}</span></div>
+      <div class="info-row"><b>院內員編</b><span>${escapeHtml(o.staff_id || '-')}</span></div>
+      <div class="info-row"><b>申請者電話</b><span>${escapeHtml(o.phone || '-')}</span></div>
+      <div class="info-row"><b>電子信箱</b><span>${escapeHtml(o.email || '-')}</span></div>
+      <div class="info-row"><b>申請單位</b><span>${escapeHtml(o.department || '-')}</span></div>
+      <div class="info-row"><b>成本中心</b><span>${escapeHtml(o.cost_center || '-')}</span></div>
+      <div class="info-row"><b>領取事由</b><span>${escapeHtml(o.reason || '-')}</span></div>
     </div>
 
     <h4 style="margin-top:20px">📦 商品內容</h4>
     <div class="panel">
-      ${(o.items || []).map(i => `<div>• ${i.item_name || '未命名商品'} × ${i.qty}</div>`).join('')}
+      ${(o.items || []).map(i => `<div>• ${escapeHtml(i.item_name || '未命名商品')} × ${escapeHtml(i.qty)}</div>`).join('')}
     </div>
 
     ${o.comment ? `
       <div class="panel" style="margin-top:15px; background:#FEE2E2; color:#991B1B">
-        ⚠️ <b>異常備註說明：</b>${o.comment}
+        ⚠️ <b>異常備註說明：</b>${escapeHtml(o.comment)}
       </div>` : ''}
   `;
 
@@ -816,7 +806,8 @@ function showOrderDetail(taskId) {
 function showEditStatus(tid) {
   const o = ALL_ORDERS.find(x => x.task_id === tid);
   if (!o) return;
-  let h = `<div style="margin-bottom:15px">目前狀態：<span class="status-pill ${getStatusClass(o.status)}">${getStatusText(o.status)}</span></div>`;
+  statusSaveRequest = null;
+  let h = `<div style="margin-bottom:15px">目前狀態：<span class="status-pill ${getStatusClass(o.status)}">${escapeHtml(getStatusText(o.status))}</span></div>`;
   h += `<select id="newStatus" style="width:100%" onchange="toggleReason()">
     <option value="SUBMITTED">申請提出</option>
     <option value="PREPARING">商品準備中</option>
@@ -826,8 +817,8 @@ function showEditStatus(tid) {
     <option disabled>──────────</option>
     <option value="DELETE">🗑 刪除申請</option>
   </select>`;
-  h += `<div id="reasonField" style="display:none; margin-top:10px"><textarea id="statusNote" style="width:100%; padding:10px; border-radius:8px;" placeholder="輸入異常原因...">${o.comment || ''}</textarea></div>`;
-  h += `<button class="btn btn-success" style="width:100%; margin-top:15px" onclick="updateStatus('${tid}')">💾 儲存</button>`;
+  h += `<div id="reasonField" style="display:none; margin-top:10px"><textarea id="statusNote" style="width:100%; padding:10px; border-radius:8px;" placeholder="輸入異常原因...">${escapeHtml(o.comment)}</textarea></div>`;
+  h += `<button class="btn btn-success" style="width:100%; margin-top:15px" onclick="updateStatus(${htmlStringArg(tid)})">💾 儲存</button>`;
   
   document.getElementById('orderDetail').innerHTML = h;
   document.getElementById('orderModal').classList.add('show');
@@ -852,7 +843,8 @@ function toggleReason() {
   }
 }
 
-// 更新訂單狀態與信件發送自動化 (解耦並對接信件發送 n8n Webhook)
+// 訂單狀態與通知由 Supabase 同一筆交易處理。
+let statusSaveRequest = null;
 async function updateStatus(tid) {
   if (!supabaseClient) return;
   const s = document.getElementById('newStatus').value;
@@ -863,79 +855,26 @@ async function updateStatus(tid) {
   saveBtn.textContent = '處理中...';
 
   try {
-    if (s === "DELETE") {
-      const ok = confirm("⚠️ 確定要刪除此申請嗎？\n\n刪除後資料將無法回復");
-      if (!ok) return;
+    if (s === 'DELETE' && !confirm("⚠️ 確定要刪除此申請嗎？\n\n刪除後資料將無法回復")) return;
 
-      const { error } = await supabaseClient.rpc('delete_application_by_admin', {
-        p_task_id: tid,
-        p_operator: LOGGED_IN_USER || 'system'
-      });
-
-      if (error) throw error;
-      alert("🗑 訂單已刪除");
-      document.getElementById('orderModal').classList.remove('show');
-      loadOrders();
-      return;
-    }
-
-    if (s === 'EXCEPTION' && !n) {
+    if (s === 'EXCEPTION' && !n.trim()) {
       alert('請填寫異常原因');
       return;
     }
 
-    // 1. 在 Supabase 中更新狀態與評論
-    const { error: dbError } = await supabaseClient
-      .from('applications')
-      .update({
-        status: s,
-        review_comment: n,
-        updated_at: new Date().toISOString()
-      })
-      .eq('task_id', tid);
-
-    if (dbError) throw dbError;
-
-    // 2. 判斷是否需要發信，觸發解耦後的信件 Webhook
-    if (s === 'READY' || s === 'EXCEPTION') {
-      const o = ALL_ORDERS.find(x => x.task_id === tid);
-      if (o) {
-        // 在前端把完整的明細與金額串接好，使後端 n8n Webhook 與資料庫完全解耦
-        const formattedItems = o.items.map((it, idx) => `${idx + 1}. ${it.item_name} x${it.qty} - $${Number(it.subtotal).toFixed(2)}`).join('\n');
-        
-        const payload = {
-          status: s,
-          email: o.email,
-          user: o.user,
-          task_id: o.task_id,
-          item_list: formattedItems,
-          total: Number(o.total).toFixed(2),
-          item_count: o.items.length,
-          comment: n
-        };
-
-        // 依狀態發送到不同的 Webhook URL
-        let targetWebhook = mailWebhookUrl;
-        if (s === 'EXCEPTION') {
-          targetWebhook = DEFAULT_ERROR_WEBHOOK;
-        } else if (s === 'READY') {
-          targetWebhook = DEFAULT_FINISH_WEBHOOK;
-        }
-
-        try {
-          await fetch(targetWebhook, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          console.log(`📬 已成功發送 n8n 信件通知 Webhook (狀態: ${s})`);
-        } catch (webhookErr) {
-          console.error('發送 n8n Webhook 信件通知失敗:', webhookErr);
-        }
-      }
+    const requestKey = JSON.stringify([tid, s, n]);
+    if (statusSaveRequest?.key !== requestKey) {
+      statusSaveRequest = { key: requestKey, id: crypto.randomUUID() };
     }
+    const { error } = await adminRpc('prrms_admin_update_order', {
+      p_task_id: tid,
+      p_status: s,
+      p_comment: n,
+      p_request_id: statusSaveRequest.id
+    });
+    if (error) throw error;
 
-    alert('✅ 更新成功');
+    alert(s === 'DELETE' ? '🗑 訂單已刪除' : '✅ 更新成功');
     document.getElementById('orderModal').classList.remove('show');
     loadOrders();
 
@@ -1311,7 +1250,7 @@ async function loadInventory() {
       renderInventory(ALL_PRODUCTS);
     }
   } catch (e) {
-    p.innerHTML = '載入庫存失敗：' + e.message;
+    p.textContent = '載入庫存失敗：' + e.message;
   }
 }
 
@@ -1320,17 +1259,17 @@ function renderInventory(items) {
   let html = '<table style="width:100%"><thead><tr><th>圖</th><th>商品編號</th><th>品名</th><th>庫存</th><th>操作</th></tr></thead><tbody>';
   items.forEach(item => {
     const imgHtml = item.image 
-      ? `<img src="${item.image}" style="height:40px; cursor:pointer; object-fit:cover; border-radius:4px;" onclick="showBig('${item.image}')" title="點擊放大">` 
+      ? `<img src="${escapeHtml(item.image)}" style="height:40px; cursor:pointer; object-fit:cover; border-radius:4px;" onclick="showBig(this.src)" title="點擊放大">`
       : '<span style="color:#ccc; font-size:12px;">無圖片</span>';
     html += `<tr>
       <td style="width:80px; text-align:center;">${imgHtml}</td>
-      <td style="color:#666; font-size:14px;">${item.item_id}</td>
-      <td style="font-weight:bold; font-size:15px;">${item.item_name}</td>
+      <td style="color:#666; font-size:14px;">${escapeHtml(item.item_id)}</td>
+      <td style="font-weight:bold; font-size:15px;">${escapeHtml(item.item_name)}</td>
       <td style="font-size:16px; color:${item.stock < 10 ? 'red' : 'black'}">${item.stock}</td>
       <td>
         <div style="display:flex; gap:8px; align-items:center;">
-          <input type="number" id="stock-${item.item_id}" value="${item.stock}" style="width:100px">
-          <button class="btn btn-primary" onclick="updStock('${item.item_id}')">儲存</button>
+          <input type="number" id="stock-${escapeHtml(item.item_id)}" value="${item.stock}" style="width:100px">
+          <button class="btn btn-primary" onclick="updStock(${htmlStringArg(item.item_id)})">儲存</button>
         </div>
       </td>
     </tr>`;
@@ -1346,10 +1285,9 @@ async function updStock(id) {
   if (!supabaseClient) return;
   const v = document.getElementById('stock-' + id).value;
   try {
-    const { error } = await supabaseClient.rpc('update_inventory_manual', {
+    const { error } = await adminRpc('prrms_admin_update_inventory', {
       p_item_id: id,
-      p_new_qty: parseInt(v) || 0,
-      p_operator: LOGGED_IN_USER || 'system'
+      p_new_qty: parseInt(v) || 0
     });
 
     if (error) throw error;
@@ -1405,12 +1343,12 @@ async function loadListing() {
         const activeBadge = i.is_active ? '' : ' <span style="background:#EF4444; color:#fff; font-size:11px; padding:2px 6px; border-radius:4px; margin-left:5px;">已下架</span>';
         tableHtml += `
           <tr style="${i.is_active ? '' : 'opacity:0.65; background:#f8fafc;'}">
-            <td>${i.image ? `<img src="${i.image}" style="height:50px; width:50px; object-fit:cover; border-radius:4px;">` : '-'}</td>
-            <td style="color:#666;">${i.item_id}</td>
-            <td style="font-weight:bold;">${i.item_name}${activeBadge}</td>
+            <td>${i.image ? `<img src="${escapeHtml(i.image)}" style="height:50px; width:50px; object-fit:cover; border-radius:4px;">` : '-'}</td>
+            <td style="color:#666;">${escapeHtml(i.item_id)}</td>
+            <td style="font-weight:bold;">${escapeHtml(i.item_name)}${activeBadge}</td>
             <td>$${Number(i.unit_price).toFixed(2)}</td>
             <td>${i.stock}</td>
-            <td><button class="btn btn-primary" onclick="editProd('${i.item_id}')">編輯</button></td>
+            <td><button class="btn btn-primary" onclick="editProd(${htmlStringArg(i.item_id)})">編輯</button></td>
           </tr>`;
       });
     }
@@ -1422,7 +1360,7 @@ async function loadListing() {
     console.error("載入商品失敗:", e);
     p.innerHTML = topHtml + `
       <div style="padding:20px; background:#FEE2E2; color:#991B1B; border-radius:8px; text-align:center;">
-        ⚠️ 無法讀取商品清單 (資料庫連線異常)：${e.message}
+        ⚠️ 無法讀取商品清單 (資料庫連線異常)：${escapeHtml(e.message)}
       </div>
     `;
   }
@@ -1456,10 +1394,10 @@ function editProd(id) {
       <h3 style="margin-top:0;">${isNew ? '➕ 新增商品上架' : '✏️ 編輯商品'}</h3>
       
       <label style="display:block; margin:10px 0 5px; font-weight:bold;">商品編號</label>
-      <input type="text" id="pid" style="width:100%; padding:8px; background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1; border-radius:6px; font-weight:bold;" value="${i?.item_id || getNextProductId()}" readonly>
+      <input type="text" id="pid" style="width:100%; padding:8px; background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1; border-radius:6px; font-weight:bold;" value="${escapeHtml(i?.item_id || getNextProductId())}" readonly>
       
       <label style="display:block; margin:10px 0 5px; font-weight:bold;">品名</label>
-      <input type="text" id="pname" style="width:100%; padding:8px;" value="${i?.item_name || ''}">
+      <input type="text" id="pname" style="width:100%; padding:8px;" value="${escapeHtml(i?.item_name)}">
       
       <div style="display:flex; gap:10px;">
         <div style="flex:1;">
@@ -1474,7 +1412,7 @@ function editProd(id) {
 
       <label style="display:block; margin:10px 0 5px; font-weight:bold;">商品圖片</label>
       <div style="display:flex; gap:8px; align-items:center;">
-        <input type="text" id="pimg" style="flex:1; padding:8px; background:#f5f5f5; color:#666;" placeholder="請上傳本地圖檔..." value="${i?.image || ''}" readonly>
+        <input type="text" id="pimg" style="flex:1; padding:8px; background:#f5f5f5; color:#666;" placeholder="請上傳本地圖檔..." value="${escapeHtml(i?.image)}" readonly>
         <label class="btn btn-outline" style="cursor:pointer; white-space:nowrap;">
           📤 上傳圖檔
           <input type="file" accept="image/*" hidden onchange="upImg(this)">
@@ -1484,7 +1422,7 @@ function editProd(id) {
 
       <div style="margin-top:20px; text-align:right; border-top:1px solid #eee; padding-top:15px; display:flex; justify-content:space-between;">
         <div>
-          ${!isNew ? (i.is_active ? `<button class="btn btn-danger" onclick="delProd('${id}', false)">🗑️ 下架隱藏</button>` : `<button class="btn btn-success" onclick="delProd('${id}', true)">✔️ 重新上架</button>`) : ''}
+          ${!isNew ? (i.is_active ? `<button class="btn btn-danger" onclick="delProd(${htmlStringArg(id)}, false)">🗑️ 下架隱藏</button>` : `<button class="btn btn-success" onclick="delProd(${htmlStringArg(id)}, true)">✔️ 重新上架</button>`) : ''}
         </div>
         <div style="display:flex; gap:10px;">
           <button class="btn btn-outline" onclick="this.closest('.modal').remove()">取消</button> 
@@ -1534,43 +1472,29 @@ async function saveProd() {
     // 1. 若有新選取的圖片檔案，將其上傳到 Supabase Storage Bucket
     if (window.selectedImageFile) {
       const file = window.selectedImageFile;
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${id}-${Math.floor(Date.now() / 1000)}.${fileExt}`;
-      const filePath = `products/${fileName}`;
-
-      // 上傳至名為 product-images 的儲存桶，注意此儲存桶必須設為公用 (Public)
-      const { data: uploadData, error: uploadError } = await supabaseClient.storage
-        .from('product-images')
-        .upload(filePath, file, { upsert: true });
-
+      const fileExt = file.name.split('.').pop().toLowerCase();
+      const { data: upload, error: ticketError } = await supabaseClient.functions.invoke('prrms-product-image', {
+        body: { session: adminSession, extension: fileExt }
+      });
+      if (ticketError) {
+        if (ticketError.context?.status === 401) clearAdminSession();
+        throw ticketError;
+      }
+      const bucket = supabaseClient.storage.from('product-images');
+      const { error: uploadError } = await bucket.uploadToSignedUrl(upload.path, upload.token, file);
       if (uploadError) throw uploadError;
-
-      // 取得公開的圖檔連結
-      const { data: publicUrlData } = supabaseClient.storage
-        .from('product-images')
-        .getPublicUrl(filePath);
-
-      imageUrl = publicUrlData.publicUrl;
-      window.selectedImageFile = null;
+      imageUrl = bucket.getPublicUrl(upload.path).data.publicUrl;
     }
 
-    // 取得當前的 is_active 狀態，若是新商品預設為 true
-    const existingProduct = ALL_PRODUCTS.find(x => x.item_id === id);
-    const isActiveVal = existingProduct ? existingProduct.is_active : true;
-
-    // 2. 使用 upsert 寫入商品資料庫 items_list
-    const { error: dbError } = await supabaseClient
-      .from('items_list')
-      .upsert({
-        item_id: id,
-        item_name: name,
-        price: parseFloat(price) || 0.00,
-        inventory: parseInt(stock) || 0,
-        image: imageUrl,
-        is_active: isActiveVal
-      });
-
+    const { error: dbError } = await adminRpc('prrms_admin_save_product', {
+      p_item_id: id,
+      p_name: name,
+      p_price: parseFloat(price) || 0.00,
+      p_inventory: parseInt(stock) || 0,
+      p_image: imageUrl
+    });
     if (dbError) throw dbError;
+    window.selectedImageFile = null;
 
     alert('✅ 商品資料與圖片已儲存');
     document.getElementById('prodModal').remove();
@@ -1589,10 +1513,9 @@ async function delProd(id, activeStatus) {
   if (!confirm(`確定要將此商品 ${actionText} 嗎？`)) return;
   
   try {
-    const { error } = await supabaseClient.rpc('update_product_active_status', {
+    const { error } = await adminRpc('prrms_admin_set_product_active', {
       p_item_id: id,
-      p_is_active: activeStatus,
-      p_operator: LOGGED_IN_USER || 'system'
+      p_is_active: activeStatus
     });
 
     if (error) throw error;
@@ -1619,6 +1542,30 @@ document.getElementById('orderModal').addEventListener('click', function(e) { if
 // 4. 登入與權限驗證系統
 // =========================================================================
 let LOGGED_IN_USER = '';
+let adminSession = sessionStorage.getItem('prrms_admin_session');
+
+function openAdminView(username) {
+  LOGGED_IN_USER = username;
+  document.getElementById('loginView').classList.add('hidden');
+  document.getElementById('adminView').classList.remove('hidden');
+  loadOrders();
+}
+
+function clearAdminSession() {
+  adminSession = null;
+  LOGGED_IN_USER = '';
+  sessionStorage.removeItem('prrms_admin_session');
+  document.getElementById('loginView').classList.remove('hidden');
+  document.getElementById('adminView').classList.add('hidden');
+  closeModal();
+  document.getElementById('prodModal')?.remove();
+}
+
+async function adminRpc(name, params = {}) {
+  const result = await supabaseClient.rpc(name, { ...params, p_session: adminSession });
+  if (result.error?.code === 'PT401') clearAdminSession();
+  return result;
+}
 
 // 切換登入/註冊面板
 function toggleAuthPanel(type) {
@@ -1647,25 +1594,22 @@ async function handleLogin() {
   btn.textContent = '驗證中...';
   
   try {
-    const { data: code, error } = await supabaseClient.rpc('verify_admin_login', {
+    const { data, error } = await supabaseClient.rpc('prrms_begin_admin_session', {
       p_username: user,
       p_password: pass
     });
     
     if (error) throw error;
     
-    if (code === 1) {
-      // 登入成功
-      sessionStorage.setItem('admin_session', 'authenticated');
-      sessionStorage.setItem('admin_username', user);
-      LOGGED_IN_USER = user;
-      
-      document.getElementById('loginView').classList.add('hidden');
-      document.getElementById('adminView').classList.remove('hidden');
-      
-      loadOrders();
-    } else if (code === 2) {
+    if (data?.code === 1 && data.session) {
+      adminSession = data.session;
+      sessionStorage.setItem('prrms_admin_session', adminSession);
+      document.getElementById('loginPass').value = '';
+      openAdminView(data.username);
+    } else if (data?.code === 2) {
       alert('⏳ 您的帳號審核中，尚未啟用，請聯繫已啟用的管理員審核！');
+    } else if (data?.code === 3) {
+      alert('登入嘗試次數過多，請稍候再試。');
     } else {
       alert('❌ 登入失敗：帳號或密碼錯誤！');
     }
@@ -1728,9 +1672,16 @@ async function handleRegister() {
 }
 
 // 安全登出
-function handleLogout() {
-  sessionStorage.removeItem('admin_session');
-  sessionStorage.removeItem('admin_username');
+async function handleLogout() {
+  const session = adminSession;
+  clearAdminSession();
+  if (session) {
+    try {
+      await supabaseClient.rpc('prrms_end_admin_session', { p_session: session });
+    } catch (error) {
+      console.error('無法通知伺服器登出', error);
+    }
+  }
   window.location.reload();
 }
 
@@ -1742,7 +1693,7 @@ async function loadAccounts() {
   if (!supabaseClient) return;
   
   try {
-    const { data, error } = await supabaseClient.rpc('get_admin_accounts');
+    const { data, error } = await adminRpc('prrms_admin_list_accounts');
     if (error) throw error;
     
     renderAccounts(data || []);
@@ -1772,17 +1723,17 @@ function renderAccounts(list) {
       const toggleText = isActive ? '🔒 停用' : '✔️ 審核啟用';
       const toggleClass = isActive ? 'btn-outline' : 'btn-success';
       actionHtml = `
-        <button class="btn ${toggleClass}" onclick="toggleAccountActive('${a.username}', ${!isActive})">${toggleText}</button>
-        ${!isAdminDefault ? `<button class="btn btn-danger" onclick="deleteAccount('${a.username}')">🗑️ 刪除</button>` : ''}
+        <button class="btn ${toggleClass}" onclick="toggleAccountActive(${htmlStringArg(a.username)}, ${!isActive})">${toggleText}</button>
+        ${!isAdminDefault ? `<button class="btn btn-danger" onclick="deleteAccount(${htmlStringArg(a.username)})">🗑️ 刪除</button>` : ''}
       `;
     }
     
     return `<tr>
-      <td style="font-weight:bold;">${a.username}</td>
-      <td>${a.full_name || '-'}</td>
-      <td>${a.staff_id || '-'}</td>
-      <td>${a.email || '-'}</td>
-      <td>${formatDateTime(a.created_at)}</td>
+      <td style="font-weight:bold;">${escapeHtml(a.username)}</td>
+      <td>${escapeHtml(a.full_name || '-')}</td>
+      <td>${escapeHtml(a.staff_id || '-')}</td>
+      <td>${escapeHtml(a.email || '-')}</td>
+      <td>${escapeHtml(formatDateTime(a.created_at))}</td>
       <td>
         <span class="status-pill ${isActive ? 'status-ready' : 'status-submitted'}">
           ${isActive ? '已啟用' : '待審核'}
@@ -1803,7 +1754,7 @@ async function toggleAccountActive(user, targetStatus) {
   if (!ok) return;
   
   try {
-    const { error } = await supabaseClient.rpc('update_admin_status', {
+    const { error } = await adminRpc('prrms_admin_set_account_active', {
       p_username: user,
       p_is_active: targetStatus
     });
@@ -1822,7 +1773,7 @@ async function deleteAccount(user) {
   if (!ok) return;
   
   try {
-    const { error } = await supabaseClient.rpc('delete_admin_account', {
+    const { error } = await adminRpc('prrms_admin_delete_account', {
       p_username: user
     });
     if (error) throw error;
@@ -1851,7 +1802,7 @@ async function loadLogs() {
   
   try {
     // 1. 取得日誌資料
-    const { data: logsData, error: logsError } = await supabaseClient.rpc('get_inventory_logs');
+    const { data: logsData, error: logsError } = await adminRpc('prrms_admin_list_inventory_logs');
     if (logsError) throw logsError;
     ALL_LOGS = logsData || [];
     
@@ -1882,7 +1833,7 @@ async function loadLogs() {
   } catch (e) {
     console.error(e);
     errDiv.classList.remove('hidden');
-    tb.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px; color:#991B1B">載入日誌失敗：${e.message}</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px; color:#991B1B">載入日誌失敗：${escapeHtml(e.message)}</td></tr>`;
   }
 }
 
@@ -1928,32 +1879,34 @@ function renderLogs(list) {
     }
     
     return `<tr>
-      <td>${formatDateTime(l.created_at)}</td>
-      <td style="font-weight:bold; font-family:monospace;">${l.item_id}</td>
-      <td>${l.item_name}</td>
+      <td>${escapeHtml(formatDateTime(l.created_at))}</td>
+      <td style="font-weight:bold; font-family:monospace;">${escapeHtml(l.item_id)}</td>
+      <td>${escapeHtml(l.item_name)}</td>
       <td>${qtyHtml}</td>
       <td style="font-family:monospace;">${l.old_qty} ➔ ${l.new_qty}</td>
-      <td>${typeName}${l.reference_id ? ` (${l.reference_id})` : ''}</td>
-      <td style="font-weight:bold;">${l.operator}</td>
+      <td>${escapeHtml(typeName)}${l.reference_id ? ` (${escapeHtml(l.reference_id)})` : ''}</td>
+      <td style="font-weight:bold;">${escapeHtml(l.operator)}</td>
     </tr>`;
   }).join('');
 }
 
 // 頁面載入自動初始化與登入狀態驗證
-window.onload = function() {
-  if (supabaseClient) {
-    const session = sessionStorage.getItem('admin_session');
-    const user = sessionStorage.getItem('admin_username');
-    if (session === 'authenticated' && user) {
-      LOGGED_IN_USER = user;
-      document.getElementById('loginView').classList.add('hidden');
-      document.getElementById('adminView').classList.remove('hidden');
-      loadOrders();
-    } else {
-      document.getElementById('loginView').classList.remove('hidden');
-      document.getElementById('adminView').classList.add('hidden');
+window.onload = async function() {
+  sessionStorage.removeItem('admin_session');
+  sessionStorage.removeItem('admin_username');
+  if (!supabaseClient) return;
+  if (adminSession) {
+    try {
+      const { data: username, error } = await adminRpc('prrms_check_admin_session');
+      if (!error && username) {
+        openAdminView(username);
+        return;
+      }
+    } catch (error) {
+      console.error('無法驗證管理員登入狀態', error);
     }
   }
+  clearAdminSession();
 };
 </script>
 </body>

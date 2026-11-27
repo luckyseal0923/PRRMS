@@ -1,0 +1,5 @@
+[functions.promo-notifications]
+verify_jwt = false
+
+[functions.prrms-product-image]
+verify_jwt = false

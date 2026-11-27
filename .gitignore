@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+!.env.example
+client_secret*.json
+*gmail-secrets*.env
+supabase/.temp/
+開發日誌.md
+n8n移除盤點與遷移計畫.md
